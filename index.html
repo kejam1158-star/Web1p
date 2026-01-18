@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Modern 2D Chess AI</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js"></script>
+    <style>
+        :root {
+            --bg-color: #2c3e50;
+            --board-light: #ecf0f1;
+            --board-dark: #95a5a6;
+            --highlight: rgba(46, 204, 113, 0.6);
+        }
+
+        body {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            margin: 0;
+            background-color: var(--bg-color);
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            color: white;
+        }
+
+        #status {
+            margin-bottom: 15px;
+            font-size: 1.2rem;
+            font-weight: bold;
+        }
+
+        /* Papan Catur */
+        .board {
+            display: grid;
+            grid-template-columns: repeat(8, 50px);
+            grid-template-rows: repeat(8, 50px);
+            border: 5px solid #34495e;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+        }
+
+        @media (min-width: 600px) {
+            .board {
+                grid-template-columns: repeat(8, 70px);
+                grid-template-rows: repeat(8, 70px);
+            }
+        }
+
+        .square {
+            width: 100%;
+            height: 100%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 40px;
+            cursor: pointer;
+            user-select: none;
+            transition: background 0.2s;
+        }
+
+        .white { background-color: var(--board-light); }
+        .black { background-color: var(--board-dark); }
+        
+        .highlight { background-color: var(--highlight) !important; }
+        .selected { background-color: #f1c40f !important; }
+
+        .piece {
+            width: 100%;
+            height: 100%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: transform 0.2s;
+        }
+
+        .piece:hover { transform: scale(1.1); }
+
+        .controls { margin-top: 20px; }
+        button {
+            padding: 10px 20px;
+            font-size: 1rem;
+            cursor: pointer;
+            border: none;
+            background: #e74c3c;
+            color: white;
+            border-radius: 5px;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="status">Giliranmu (Putih)</div>
+
+    <div id="board" class="board"></div>
+
+    <div class="controls">
+        <button onclick="resetGame()">Reset Game</button>
+    </div>
+
+<script>
+    const boardElement = document.getElementById('board');
+    const statusElement = document.getElementById('status');
+    const game = new Chess();
+    let selectedSquare = null;
+
+    // Simbol bidak catur (Unicode)
+    const pieces = {
+        'p': '♟', 'r': '♜', 'n': '♞', 'b': '♝', 'q': '♛', 'k': '♚',
+        'P': '♙', 'R': '♖', 'N': '♘', 'B': '♗', 'Q': '♕', 'K': '♔'
+    };
+
+    function createBoard() {
+        boardElement.innerHTML = '';
+        for (let r = 0; r < 8; r++) {
+            for (let c = 0; c < 8; c++) {
+                const square = document.createElement('div');
+                const squareName = String.fromCharCode(97 + c) + (8 - r);
+                square.className = `square ${(r + c) % 2 === 0 ? 'white' : 'black'}`;
+                square.dataset.square = squareName;
+                square.onclick = () => handleSquareClick(squareName);
+                
+                const piece = game.get(squareName);
+                if (piece) {
+                    const pieceElement = document.createElement('div');
+                    pieceElement.className = 'piece';
+                    pieceElement.innerText = pieces[piece.color === 'w' ? piece.type.toUpperCase() : piece.type];
+                    pieceElement.style.color = piece.color === 'w' ? '#000' : '#f00'; // AI Warna Merah biar kontras
+                    square.appendChild(pieceElement);
+                }
+                
+                boardElement.appendChild(square);
+            }
+        }
+    }
+
+    function handleSquareClick(square) {
+        if (game.game_over()) return;
+
+        // Jika sudah memilih bidak
+        if (selectedSquare) {
+            const move = game.move({
+                from: selectedSquare,
+                to: square,
+                promotion: 'q' // Selalu promosi ke Ratu untuk simplisitas
+            });
+
+            if (move === null) {
+                // Jika klik kotak lain yang punya bidak sendiri, ganti pilihan
+                selectedSquare = square;
+                updateHighlights();
+            } else {
+                selectedSquare = null;
+                createBoard();
+                updateStatus();
+                // Giliran AI
+                setTimeout(makeAIMove, 500);
+            }
+        } else {
+            selectedSquare = square;
+            updateHighlights();
+        }
+    }
+
+    function updateHighlights() {
+        createBoard();
+        if (selectedSquare) {
+            const moves = game.moves({ square: selectedSquare, verbose: true });
+            document.querySelector(`[data-square="${selectedSquare}"]`).classList.add('selected');
+            moves.forEach(m => {
+                document.querySelector(`[data-square="${m.to}"]`).classList.add('highlight');
+            });
+        }
+    }
+
+    // AI SEDERHANA (Random Move + Capture Logic)
+    function makeAIMove() {
+        if (game.game_over()) return;
+
+        const possibleMoves = game.moves();
+        if (possibleMoves.length === 0) return;
+
+        // Prioritaskan memakan bidak (Capture)
+        const captureMoves = possibleMoves.filter(m => m.includes('x'));
+        const move = captureMoves.length > 0 
+            ? captureMoves[Math.floor(Math.random() * captureMoves.length)]
+            : possibleMoves[Math.floor(Math.random() * possibleMoves.length)];
+
+        game.move(move);
+        createBoard();
+        updateStatus();
+    }
+
+    function updateStatus() {
+        let status = '';
+        const moveColor = game.turn() === 'b' ? 'AI (Hitam)' : 'Kamu (Putih)';
+
+        if (game.in_checkmate()) {
+            status = `Game Over! ${moveColor} kena Skakmat.`;
+        } else if (game.in_draw()) {
+            status = 'Game Over! Seri (Draw).';
+        } else {
+            status = `Giliran: ${moveColor}`;
+            if (game.in_check()) status += ' - (SKAK!)';
+        }
+
+        statusElement.innerText = status;
+    }
+
+    function resetGame() {
+        game.reset();
+        selectedSquare = null;
+        createBoard();
+        updateStatus();
+    }
+
+    createBoard();
+</script>
+</body>
+</html>
+
